@@ -69,17 +69,70 @@ function sendSubscription(req, res, url) {
     return;
   }
   const items = links
-    .map((link) => `<li><code>${escapeHtml(link)}</code> <button onclick="navigator.clipboard.writeText(this.previousElementSibling.textContent)">Copy</button></li>`)
+    .map((link, i) => {
+      const remark = decodeURIComponent(link.split('#')[1] || `Link ${i + 1}`);
+      const address = link.split('@')[1].split(':')[0];
+      return (
+        '<section class="card">' +
+        `<div class="card-head"><strong>${escapeHtml(remark)}</strong>` +
+        `<span class="addr">${escapeHtml(address)}</span>` +
+        `<button data-copy="${i}">Copy</button></div>` +
+        `<code>${escapeHtml(link)}</code></section>`
+      );
+    })
     .join('\n');
+  const linksJson = JSON.stringify(links).replace(/</g, '\\u003c');
   res.writeHead(200, { ...headers, 'content-type': 'text/html; charset=utf-8' });
-  res.end(
-    '<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">' +
-    '<meta name="robots" content="noindex,nofollow"><title>My links</title>' +
-    '<style>body{font-family:system-ui;margin:24px;line-height:1.6}code{word-break:break-all}li{margin:12px 0}</style>' +
-    `<h1>My links</h1><ul>${items}</ul>` +
-    '<p>Add <code>?format=sub</code> to this URL for a client subscription, ' +
-    'or <code>?format=text</code> for plain text.</p>'
-  );
+  res.end(`<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><title>My links</title>
+<style>
+:root{color-scheme:light dark;--bg:#f6f7f9;--card:#fff;--text:#17181c;--muted:#6b7280;--line:#e5e7eb;--accent:#4f46e5;--accent-text:#fff}
+@media(prefers-color-scheme:dark){:root{--bg:#111318;--card:#1b1e26;--text:#f3f4f6;--muted:#9ca3af;--line:#2b303c;--accent:#6366f1}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:880px;margin:0 auto;padding:32px 20px 48px}
+h1{margin:0 0 6px;font-size:28px;letter-spacing:-.02em}.sub{color:var(--muted);margin:0 0 20px}
+.toolbar{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 20px}
+button{font:inherit;font-weight:600;border:1px solid var(--line);background:var(--card);color:var(--text);border-radius:10px;padding:8px 16px;cursor:pointer}
+button:hover{border-color:var(--accent);color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-text)}
+button.primary:hover{opacity:.9;color:var(--accent-text)}
+button.done{border-color:#16a34a;color:#16a34a}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin:0 0 14px}
+.card-head{display:flex;align-items:center;gap:10px;margin:0 0 10px}
+.card-head strong{flex:0 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.addr{color:var(--muted);font-size:13px;margin-right:auto}
+code{display:block;font:12.5px/1.7 ui-monospace,SFMono-Regular,Menlo,monospace;word-break:break-all;color:var(--muted)}
+footer{color:var(--muted);font-size:13.5px;margin-top:24px}footer code{display:inline}
+</style></head><body><main>
+<h1>My links</h1>
+<p class="sub">${links.length} links. Keep this page private.</p>
+<div class="toolbar">
+<button class="primary" id="copy-all">Copy all links</button>
+<button id="copy-sub">Copy subscription URL</button>
+<button id="copy-text">Copy as plain text</button>
+</div>
+${items}
+<footer>Add <code>?format=sub</code> to this URL for a client subscription, or <code>?format=text</code> for plain text.</footer>
+</main><script>
+const links=${linksJson};
+async function copyText(text,btn){
+  try{await navigator.clipboard.writeText(text)}
+  catch(e){const t=document.createElement('textarea');t.value=text;document.body.appendChild(t);t.select();document.execCommand('copy');t.remove()}
+  const old=btn.textContent;btn.textContent='Copied';btn.classList.add('done');
+  setTimeout(()=>{btn.textContent=old;btn.classList.remove('done')},1600);
+}
+document.querySelectorAll('[data-copy]').forEach(btn=>{
+  btn.addEventListener('click',()=>copyText(links[Number(btn.dataset.copy)],btn));
+});
+document.getElementById('copy-all').addEventListener('click',e=>copyText(links.join('\\n'),e.currentTarget));
+document.getElementById('copy-text').addEventListener('click',e=>copyText(links.join('\\n'),e.currentTarget));
+document.getElementById('copy-sub').addEventListener('click',e=>{
+  const u=new URL(location.href);u.search='?format=sub';copyText(u.toString(),e.currentTarget);
+});
+</script></body></html>`);
+
 }
 
 const server = http.createServer((req, res) => {
