@@ -16,6 +16,9 @@ const PORT = Number(process.env.SERVER_PORT || process.env.PORT || 3000);
 const WS_PATH = process.env.WS_PATH || '/';
 const NAME = process.env.NAME || 'Enzonic-Deploy';
 const SUB_TOKEN = process.env.SUB_TOKEN || '';
+let SUB_PATH = (process.env.SUB_PATH || '').trim(); // secret path, slash optional
+if (SUB_PATH && !SUB_PATH.startsWith('/')) SUB_PATH = `/${SUB_PATH}`;
+if (SUB_PATH.length > 1) SUB_PATH = SUB_PATH.replace(/\/+$/, '');
 const PREFERRED = (process.env.PREFERRED_IPS || '')
   .split(',')
   .map((s) => s.trim())
@@ -30,10 +33,52 @@ const uuidBytes = Buffer.from(UUID.replace(/-/g, ''), 'hex');
 
 function vlessLink(address, host) {
   const path = encodeURIComponent(`${WS_PATH}?ed=2048`);
+  const remark = address === host ? NAME : `${NAME}-${address}`;
   return (
     `vless://${UUID}@${address}:443` +
     `?encryption=none&security=tls&sni=${host}&type=ws&host=${host}` +
-    `&path=${path}#${encodeURIComponent(NAME)}`
+    `&path=${path}#${encodeURIComponent(remark)}`
+  );
+}
+
+function allLinks(host) {
+  return [vlessLink(host, host), ...PREFERRED.map((ip) => vlessLink(ip, host))];
+}
+
+function escapeHtml(s) {
+  return s.replace(/[&<>"']/g, (c) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  }[c]));
+}
+
+function sendSubscription(req, res, url) {
+  const links = allLinks(req.headers.host);
+  const format = url.searchParams.get('format') || '';
+  const headers = {
+    'cache-control': 'no-store',
+    'x-robots-tag': 'noindex, nofollow',
+  };
+  if (format === 'sub') {
+    res.writeHead(200, { ...headers, 'content-type': 'text/plain; charset=utf-8' });
+    res.end(Buffer.from(links.join('\n')).toString('base64'));
+    return;
+  }
+  if (format === 'text') {
+    res.writeHead(200, { ...headers, 'content-type': 'text/plain; charset=utf-8' });
+    res.end(links.join('\n'));
+    return;
+  }
+  const items = links
+    .map((link) => `<li><code>${escapeHtml(link)}</code> <button onclick="navigator.clipboard.writeText(this.previousElementSibling.textContent)">Copy</button></li>`)
+    .join('\n');
+  res.writeHead(200, { ...headers, 'content-type': 'text/html; charset=utf-8' });
+  res.end(
+    '<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">' +
+    '<meta name="robots" content="noindex,nofollow"><title>My links</title>' +
+    '<style>body{font-family:system-ui;margin:24px;line-height:1.6}code{word-break:break-all}li{margin:12px 0}</style>' +
+    `<h1>My links</h1><ul>${items}</ul>` +
+    '<p>Add <code>?format=sub</code> to this URL for a client subscription, ' +
+    'or <code>?format=text</code> for plain text.</p>'
   );
 }
 
@@ -46,12 +91,14 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+  if (SUB_PATH && url.pathname.replace(/\/+$/, '') === SUB_PATH) {
+    sendSubscription(req, res, url);
+    return;
+  }
+
   if (url.pathname === '/sub' && SUB_TOKEN && url.searchParams.get('token') === SUB_TOKEN) {
-    const host = req.headers.host;
-    const links = [vlessLink(host, host)];
-    for (const ip of PREFERRED) links.push(vlessLink(ip, host));
-    res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' });
-    res.end(Buffer.from(links.join('\n')).toString('base64'));
+    if (!url.searchParams.get('format')) url.searchParams.set('format', 'sub');
+    sendSubscription(req, res, url);
     return;
   }
 
