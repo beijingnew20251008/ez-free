@@ -1,4 +1,4 @@
-# Web Service
+# EZ Free
 
 个人自用的 WebSocket 服务，跑在 Enzonic Deploy 免费版的 server mode 上。
 平台提供 HTTPS 域名和 TLS，这个程序只监听平台注入的 `PORT`。
