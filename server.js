@@ -12,7 +12,7 @@ const crypto = require('crypto');
 const { WebSocketServer } = require('ws');
 
 const UUID = (process.env.UUID || process.env.u || '').trim().toLowerCase();
-const PORT = Number(process.env.PORT || process.env.SERVER_PORT || 3000);
+const PORT = Number(process.env.SERVER_PORT || process.env.PORT || 3000);
 const WS_PATH = process.env.WS_PATH || '/';
 const NAME = process.env.NAME || 'Enzonic-Deploy';
 const SUB_TOKEN = process.env.SUB_TOKEN || '';
@@ -247,6 +247,10 @@ const pingTimer = setInterval(() => {
 }, 30000);
 pingTimer.unref();
 
+console.log(
+  `Env port vars: SERVER_PORT=${process.env.SERVER_PORT || ''} ` +
+    `PORT=${process.env.PORT || ''} HOST=${process.env.HOST || ''}`
+);
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`Listening on 0.0.0.0:${PORT}, WebSocket path ${WS_PATH}`);
 });
